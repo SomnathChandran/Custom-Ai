@@ -1,0 +1,197 @@
+================================================================================
+PROJECT CONTEXT: Custom AI (Ollama AI Chat / FinSage AI)
+================================================================================
+Workspace Path: d:\somnathworkplace\Custom AI
+
+--------------------------------------------------------------------------------
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+This project is a full-stack, ChatGPT-style local AI chatbot web application
+powered by Ollama (for running local open-source LLMs), FastAPI (Python backend),
+React + Vite + Tailwind CSS (frontend), and PostgreSQL with automatic SQLite
+fallback (conversation persistence).
+
+Note on Naming:
+- In the UI and backend FastAPI metadata, the app is branded as "OllamaChat AI"
+  / "Ollama AI Chat".
+- Several files retain earlier "FinSage AI" / "finance_chat" naming (e.g.,
+  frontend/index.html title, frontend/package.json name, Tailwind "finance"
+  color palette, backend/database.py default DB name, and .bat launcher scripts),
+  though the active system prompt and quick prompts are general-purpose.
+
+--------------------------------------------------------------------------------
+2. TECH STACK
+--------------------------------------------------------------------------------
+Backend:
+- Language/Framework: Python, FastAPI, Uvicorn
+- ORM & Validation: SQLAlchemy 2.x, Pydantic v2
+- HTTP & Config: httpx (async streaming to Ollama), python-dotenv
+- Database Drivers: psycopg, psycopg2-binary, built-in SQLite fallback
+- Other packages listed in requirements.txt: ollama, pandas, python-multipart,
+  requests
+
+Frontend:
+- Framework/Build: React 18, Vite 5
+- Styling: Tailwind CSS 3, PostCSS, Autoprefixer (dark theme with custom
+  dark-950..700 and finance-blue / finance-green tokens)
+- UI & Markdown: lucide-react icons, react-markdown, remark-gfm, clsx,
+  tailwind-merge
+- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (code blocks)
+
+Database:
+- Primary: PostgreSQL (configured via DATABASE_URL in backend/.env)
+- Fallback: Local SQLite database (backend/finance_chat.db) when PostgreSQL
+  is unreachable (2-second connect timeout) and FALLBACK_SQLITE=True.
+
+AI Runtime:
+- Local Ollama server (default: http://localhost:11434)
+- Default model: llama3.2:1b (in ollama_service.py) / llama3.2 (in .env.example)
+
+--------------------------------------------------------------------------------
+3. DIRECTORY STRUCTURE
+--------------------------------------------------------------------------------
+Custom AI/
+├── README.md                          # Project overview and manual run guide
+├── run_backend.bat                    # Windows script: activates venv & starts FastAPI
+├── run_frontend.bat                   # Windows script: starts Vite dev server
+├── start_all.bat                      # Windows script: launches backend & frontend
+├── backend/
+│   ├── .env                           # Active local environment configuration
+│   ├── .env.example                   # Sample environment variables template
+│   ├── database.py                    # SQLAlchemy engine, PostgreSQL + SQLite fallback
+│   ├── finance_chat.db                # Local SQLite database file
+│   ├── main.py                        # FastAPI app, CORS, REST & SSE endpoints
+│   ├── models.py                      # SQLAlchemy ORM models (Conversation, Message)
+│   ├── ollama_service.py              # Async httpx client for Ollama API
+│   ├── requirements.txt               # Python dependencies
+│   └── schemas.py                     # Pydantic request/response schemas
+└── frontend/
+    ├── index.html                     # Root HTML (dark mode, Google Fonts)
+    ├── package.json                   # Frontend dependencies & npm scripts
+    ├── package-lock.json              # Dependency lockfile
+    ├── postcss.config.js              # PostCSS configuration
+    ├── tailwind.config.js             # Tailwind theme & custom dark/finance colors
+    ├── vite.config.js                 # Vite config (port 5173, /api -> :8000 proxy)
+    ├── dist/                          # Pre-built production bundle
+    └── src/
+        ├── App.jsx                    # Main app state, SSE chat loop, layout
+        ├── index.css                  # Tailwind imports, scrollbar, monospace styles
+        ├── main.jsx                   # React DOM entry point
+        └── components/
+            ├── AddModelModal.jsx      # Modal to pull/download Ollama models via SSE
+            ├── ChatInput.jsx          # Auto-resizing prompt box + Enter/Shift+Enter
+            ├── ChatMessage.jsx        # Markdown message renderer + copy button
+            ├── QuickPrompts.jsx       # Empty-state screen with 4 starter prompts
+            └── Sidebar.jsx            # Chat history list, New Chat, model selector
+
+--------------------------------------------------------------------------------
+4. KEY FEATURES & FUNCTIONALITY
+--------------------------------------------------------------------------------
+1. Real-Time Token Streaming (SSE):
+   - User prompts are sent via POST /api/chat.
+   - The backend streams tokens from Ollama's /api/chat endpoint as Server-Sent
+     Events (text/event-stream) so responses appear token-by-token in the UI.
+   - Displays a pulsing green cursor indicator while streaming.
+
+2. Persistent Conversation History:
+   - Conversations and messages are stored in PostgreSQL or SQLite.
+   - Auto-generates conversation titles from the first user prompt (truncated to
+     40 characters + "...").
+   - Sends the system prompt plus the last 20 messages (history[-20:]) to
+     Ollama for multi-turn context.
+   - Sidebar lists recent chats ordered by updated_at descending, with
+     one-click switching and deletion (cascades to messages).
+
+3. Dynamic Ollama Model Management:
+   - Fetches locally installed models from Ollama (/api/tags) via GET /api/models.
+   - Sidebar dropdown allows switching the active model at any time.
+   - "+ Add Model" modal lets users download any Ollama model by name or pick
+     from 6 recommended models (llama3.2, qwen2.5:7b, mistral, phi3:mini,
+     gemma2:2b, deepseek-coder:6.7b) with a live percentage progress bar streamed
+     from POST /api/models/pull.
+
+4. Rich Markdown & UX Details:
+   - Renders GitHub Flavored Markdown (tables, lists, headings, inline code,
+     fenced code blocks) using react-markdown and remark-gfm.
+   - Assistant messages include a Copy-to-Clipboard button.
+   - Quick-start prompt cards on empty chat ("Brainstorm Creative Ideas",
+     "Write & Debug Code", "Draft & Polish Content", "Explain Complex Concepts").
+   - Global keyboard shortcut: Ctrl + K (or Cmd + K) starts a New Chat.
+   - Auto-expanding textarea (Enter sends, Shift + Enter adds a newline).
+
+--------------------------------------------------------------------------------
+5. BACKEND API ENDPOINTS (http://localhost:8000)
+--------------------------------------------------------------------------------
+- GET  /api/health
+  Returns backend health status, active database type ("postgresql" or
+  "sqlite"), and UTC timestamp.
+
+- GET  /api/models
+  Returns { models: string[], default: string, count: number } from Ollama.
+
+- POST /api/models/pull
+  Body: { "name": "<model_name>" }
+  Streams Ollama pull progress events as SSE (text/event-stream).
+
+- GET  /api/conversations
+  Lists all conversations (id, title, created_at, updated_at, message_count)
+  ordered by most recently updated.
+
+- POST /api/conversations
+  Body: { "title": "..." }
+  Creates a new empty conversation.
+
+- GET  /api/conversations/{conversation_id}
+  Returns conversation metadata and its ordered messages array.
+
+- DELETE /api/conversations/{conversation_id}
+  Deletes the conversation and all associated messages.
+
+- POST /api/chat
+  Body: { "conversation_id": string | null, "message": string, "model": string | null }
+  Creates/updates conversation, saves user message, streams assistant tokens
+  via SSE, and saves the completed assistant message to the database.
+
+--------------------------------------------------------------------------------
+6. DATABASE SCHEMA (backend/models.py)
+--------------------------------------------------------------------------------
+Table: conversations
+- id         : String(36), Primary Key (UUID)
+- title      : String(255), default "New Chat"
+- created_at : DateTime (UTC)
+- updated_at : DateTime (UTC, auto-updated)
+
+Table: messages
+- id              : String(36), Primary Key (UUID)
+- conversation_id : String(36), Foreign Key -> conversations.id (ON DELETE CASCADE)
+- role            : String(20) ("user", "assistant", "system")
+- content         : Text
+- created_at      : DateTime (UTC)
+
+--------------------------------------------------------------------------------
+7. HOW TO RUN
+--------------------------------------------------------------------------------
+Prerequisites:
+- Ollama installed and running locally on http://localhost:11434 (ollama serve)
+- Python virtual environment in backend/venv with dependencies installed
+- Node.js / npm dependencies installed in frontend/node_modules
+
+Startup Options:
+1. Quick Launch (Windows): Double-click start_all.bat
+2. Manual:
+   - Backend:  cd backend && .\venv\Scripts\activate && uvicorn main:app --reload --host 0.0.0.0 --port 8000
+   - Frontend: cd frontend && npm run dev
+
+URLs:
+- Frontend UI:  http://localhost:5173 (proxies /api/* to http://localhost:8000)
+- Backend API:  http://localhost:8000
+- Swagger Docs: http://localhost:8000/docs
+
+--------------------------------------------------------------------------------
+8. ENVIRONMENT VARIABLES (backend/.env)
+--------------------------------------------------------------------------------
+- DATABASE_URL    : PostgreSQL connection string (default: postgresql://postgres:postgres@localhost:5432/finance_chat_db)
+- FALLBACK_SQLITE : True/False (default True -> falls back to sqlite:///./finance_chat.db)
+- OLLAMA_BASE_URL : Ollama server URL (default: http://localhost:11434)
+- DEFAULT_MODEL   : Default model tag (default in code: llama3.2:1b; in .env.example: llama3.2)
+================================================================================
